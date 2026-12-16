@@ -11,7 +11,6 @@
 
     <modules>
         <module>connector</module>
-        <module>example</module>
     </modules>
 
     <!-- More Project Information -->
@@ -19,9 +18,9 @@
     <description>Nebula Flink Connector</description>
     <url>https://github.com/vesoft-inc/nebula-flink-connector</url>
     <scm>
-        <connection>scm:git:https://github.com/vesoft-inc/nebula</connection>
-        <url>https://github.com/vesoft-inc/nebula</url>
-        <developerConnection>scm:git:https://github.com/vesoft-inc/nebula</developerConnection>
+        <connection>scm:git:https://github.com/vesoft-inc/nebula-flink-connector</connection>
+        <url>https://github.com/vesoft-inc/nebula-flink-connector</url>
+        <developerConnection>scm:git:https://github.com/vesoft-inc/nebula-flink-connector</developerConnection>
     </scm>
     <licenses>
         <license>
@@ -53,14 +52,66 @@
         <junit.version>4.13.1</junit.version>
     </properties>
 
+    <distributionManagement>
+        <snapshotRepository>
+            <id>central</id>
+            <url>https://central.sonatype.com/repository/maven-snapshots/</url>
+        </snapshotRepository>
+    </distributionManagement>
+
     <profiles>
+
         <!-- Deployment profile (required so these plugins are only used when deploying) -->
         <profile>
             <id>deploy</id>
             <build>
                 <plugins>
+                    <plugin>
+                        <groupId>org.sonatype.central</groupId>
+                        <artifactId>central-publishing-maven-plugin</artifactId>
+                        <version>0.12.0</version> <!-- Check for the latest version -->
+                        <extensions>true</extensions>
+                        <configuration>
+                            <!-- This ID must match the <id> of the <server> in your settings.xml -->
+                            <publishingServerId>central</publishingServerId>
+                            <!-- Snapshot endpoint used when publishing through this extension. -->
+                            <centralSnapshotsUrl>https://central.sonatype.com/repository/maven-snapshots/</centralSnapshotsUrl>
+                            <!-- Set to true for fully automated publishing -->
+                            <autoPublish>true</autoPublish>
+                        </configuration>
+                    </plugin>
 
-                    <!-- GPG plugin -->
+                    <!-- Source plugin (Still required by Central) -->
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-source-plugin</artifactId>
+                        <version>3.2.0</version>
+                        <executions>
+                            <execution>
+                                <id>attach-sources</id>
+                                <goals>
+                                    <goal>jar-no-fork</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+
+                    <!-- Javadoc plugin (Still required by Central) -->
+                    <plugin>
+                        <groupId>org.apache.maven.plugins</groupId>
+                        <artifactId>maven-javadoc-plugin</artifactId>
+                        <version>3.2.0</version>
+                        <executions>
+                            <execution>
+                                <id>attach-javadocs</id>
+                                <goals>
+                                    <goal>jar</goal>
+                                </goals>
+                            </execution>
+                        </executions>
+                    </plugin>
+
+                    <!-- GPG plugin (Still required by Central) -->
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-gpg-plugin</artifactId>
@@ -73,12 +124,25 @@
                                     <goal>sign</goal>
                                 </goals>
                                 <configuration>
-                                    <!-- Prevent `gpg` from using pinentry programs -->
+                                    <!-- Prevent `gpg` from using pinentry programs in CI -->
                                     <gpgArguments>
                                         <arg>--pinentry-mode</arg>
                                         <arg>loopback</arg>
                                     </gpgArguments>
                                 </configuration>
+                            </execution>
+                        </executions>
+                    </plugin>
+
+                    <plugin>
+                        <groupId>org.cyclonedx</groupId>
+                        <artifactId>cyclonedx-maven-plugin</artifactId>
+                        <version>2.9.0</version>
+                        <executions>
+                            <execution>
+                                <goals>
+                                    <goal>makeAggregateBom</goal>
+                                </goals>
                             </execution>
                         </executions>
                     </plugin>
@@ -89,34 +153,6 @@
 
     <build>
         <plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-deploy-plugin</artifactId>
-                <version>2.8.2</version>
-                <configuration>
-                    <skip>true</skip>
-                </configuration>
-            </plugin>
-            <plugin>
-                <groupId>org.sonatype.central</groupId>
-                <artifactId>central-publishing-maven-plugin</artifactId>
-                <version>0.8.0</version>
-                <extensions>true</extensions>
-                <configuration>
-                    <publishingServerId>sonatype</publishingServerId>
-                    <!-- Release versions will be synced to Maven Central automatically. -->
-                    <autoPublish>true</autoPublish>
-                </configuration>
-                <executions>
-                    <execution>
-                        <id>default-deploy</id>
-                        <phase>deploy</phase>
-                        <goals>
-                            <goal>publish</goal>
-                        </goals>
-                    </execution>
-                </executions>
-            </plugin>
             <plugin>
                 <groupId>org.cyclonedx</groupId>
                 <artifactId>cyclonedx-maven-plugin</artifactId>

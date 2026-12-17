@@ -1,59 +1,79 @@
-# Copyright (c) 2024 vesoft inc. All rights reserved.
+# Copyright (c) 2025 vesoft inc. All rights reserved.
 
 name: snapshot
 
 on:
-  push:
-    branches: [ dev ]
-
+  schedule:
+    - cron: '0 0 * * *'
+  workflow_dispatch:
 
 jobs:
-  deploy-java-driver-snapshot:
-    runs-on: [ self-hosted, linux ]
+  build:
+    runs-on: [self-hosted, linux]
     steps:
-      - name: Clean runner
-        uses: webiny/action-post-run@3.1.0
-        with:
-          run: find . -mindepth 1 -delete
-
       - name: Check out Git repository
         uses: actions/checkout@v4
-
-      - name: Set up JDK 1.8
-        uses: actions/setup-java@v4
         with:
-          distribution: "temurin"
-          java-version: "8"
+          persist-credentials: false
 
       - name: Set up Maven
         uses: stCarolas/setup-maven@v5
         with:
           maven-version: 3.8.2
 
-      - name: install nebula
+      - name: Set up JDK 8
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '8'
+          server-id: central
+          server-username: MAVEN_USERNAME
+          server-password: MAVEN_PASSWORD
+          cache: maven
+
+      - name: Import GPG private key
+        id: gpg
+        shell: bash
+        env:
+          GPG_PRIVATE_KEY: ${{ secrets.JAVA_GPG_PRIVATE_KEY || secrets.GPG_PRIVATE_KEY }}
         run: |
-          docker compose pull && docker compose up -d
+          if [[ -z "$GPG_PRIVATE_KEY" ]]; then
+            echo "::error::Set JAVA_GPG_PRIVATE_KEY or GPG_PRIVATE_KEY for Maven signing"
+            exit 1
+          fi
+          GNUPGHOME=$(mktemp -d "$RUNNER_TEMP/flink-gpg.XXXXXX")
+          export GNUPGHOME
+          echo "GNUPGHOME=$GNUPGHOME" >> "$GITHUB_ENV"
+          printf '%s\n' "$GPG_PRIVATE_KEY" | gpg --batch --import
+          gpg --batch --with-colons --list-secret-keys | grep '^sec:' >/dev/null
+
+      - name: Start NebulaGraph
+        id: nebula
+        run: |
+          docker compose pull
+          docker compose up -d
           sleep 60
         working-directory: docker-compose
 
-      - name: package flink connector
-        run: |
-          mvn clean package
+      - name: Build, sign and publish snapshot to Maven Central
+        run: mvn --batch-mode clean verify
+          org.apache.maven.plugins:maven-deploy-plugin:3.1.4:deploy
+          -pl connector -am
+        env:
+          MAVEN_USERNAME: ${{ secrets.MAVEN_USERNAME }}
+          MAVEN_PASSWORD: ${{ secrets.MAVEN_PASSWORD }}
+          MAVEN_GPG_PASSPHRASE: ""
 
-      - name: setup minio
-        uses: vesoft-inc/.github/actions/setup-minio@master
-        with:
-          minio_url: ${{ secrets.MINIO_ENDPOINT }}
-          access_key: ${{ secrets.MINIO_KEY }}
-          secret_key: ${{ secrets.MINIO_SECRET }}
-
-      - name: Copy java sdk to release on MinIO
-        run: |      
-          mc cp target/nebula-flink-connector-5.0-SNAPSHOT.jar minio/nightly-build/nebula-ng-flinkconnector/
-        working-directory: connector
-
-      - name: stop nebula
-        if: always()
-        run: |
-          docker compose down
+      - name: Stop NebulaGraph
+        if: always() && steps.nebula.outcome != 'skipped'
+        run: docker compose down
         working-directory: docker-compose
+
+      - name: Remove GPG keyring
+        if: always() && steps.gpg.outcome != 'skipped'
+        shell: bash
+        run: |
+          if [[ "${GNUPGHOME:-}" == "$RUNNER_TEMP"/flink-gpg.* ]]; then
+            gpgconf --kill all
+            rm -rf -- "$GNUPGHOME"
+          fi

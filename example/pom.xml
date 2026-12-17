@@ -14,6 +14,7 @@
     <name>example for nebula flink connector</name>
 
     <properties>
+        <maven.deploy.skip>true</maven.deploy.skip>
         <flink.version>1.14.4</flink.version>
         <scala.binary.version>2.11</scala.binary.version>
     </properties>
@@ -59,15 +60,6 @@
 
     <build>
         <plugins>
-            <!-- deploy plugin -->
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-deploy-plugin</artifactId>
-                <version>2.8.2</version>
-                <configuration>
-                    <skip>true</skip>
-                </configuration>
-            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-checkstyle-plugin</artifactId>

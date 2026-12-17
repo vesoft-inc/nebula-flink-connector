@@ -1,23 +1,14 @@
-# Copyright (c) 2024 vesoft inc. All rights reserved.
+# Copyright (c) 2025 vesoft inc. All rights reserved.
 
 name: snapshot
 
 on:
-  push:
-    branches: [dev]
   schedule:
     - cron: '0 0 * * *'
   workflow_dispatch:
 
-permissions:
-  contents: read
-
-concurrency:
-  group: nebula-flink-publishing
-  cancel-in-progress: false
-
 jobs:
-  publish:
+  build:
     runs-on: [self-hosted, linux]
     steps:
       - name: Check out Git repository

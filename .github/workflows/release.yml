@@ -6,12 +6,6 @@ on:
   release:
     types: [published]
 
-permissions:
-  contents: read
-
-concurrency:
-  group: nebula-flink-publishing
-  cancel-in-progress: false
 
 jobs:
   publish:

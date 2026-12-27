@@ -143,6 +143,30 @@ System.out.println("rowDataSource count: " + rowDataSource.count());
 
 for more examples, see https://github.com/vesoft-inc/nebula-flink-connector/tree/master/example/src/main/java/org/apache/flink
 
+### Sparse node upserts from Flink tables
+
+Set `'sparse-upsert' = 'true'` in the Nebula sink table options, or use
+`.option("sparse-upsert", "true")` on a Flink `TableDescriptor`.
+This option is off by default and supports append-only input to node sinks.
+It selects `INSERT OR UPDATE` and cannot be combined with a custom `gql-template`.
+
+The sink writes the primary key and the non-null properties in each row.
+Missing fields and explicit nulls both leave the corresponding property unchanged
+on existing nodes. New nodes receive the graph schema defaults for omitted properties.
+For example, rows `(1, "Jack", 30)` and `(2, "Bob", null)` for
+`(id, name, age)` generate:
+
+```gql
+USE `demo`
+INSERT OR UPDATE
+(@`Person`{`id`:1,`name`:"Jack",`age`:30}),
+(@`Person`{`id`:2,`name`:"Bob"})
+```
+
+If a key appears more than once in the same sink batch, the last non-null value
+received for each property is kept. Use the same Kafka partition key for all
+updates to a node when their order matters.
+
 ## Version match
 
 There are the version correspondence between Nebula Flink Connector and Nebula:

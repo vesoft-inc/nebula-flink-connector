@@ -6,6 +6,7 @@
 
 package org.apache.flink.connector.nebula.sink;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.function.Function;
 import org.apache.flink.connector.nebula.connection.GraphProvider;
@@ -34,21 +35,26 @@ public class NebulaNodeBatchTableOutputFormat
             NebulaNodeSchema schema = graphProvider.getNodeSchema(
                     executionOptions.getGraphName(),
                     executionOptions.getNodeType());
-            SinkNodeOptions insertOptions = executionOptions.toBuilder()
-                    .withWriteMode(WriteModeEnum.INSERTREPLACE)
-                    .build();
+            boolean sparseUpsert = executionOptions.isSparseUpsert();
+            SinkNodeOptions insertOptions = sparseUpsert ? executionOptions
+                    : executionOptions.toBuilder().withWriteMode(WriteModeEnum.INSERTREPLACE)
+                            .build();
             SinkNodeOptions deleteOptions = executionOptions.toBuilder()
+                    .withSparseUpsert(false)
                     .withWriteMode(WriteModeEnum.DELETE)
                     .build();
             Function<Row, Row> keyExtractor = createKeyExtractor(executionOptions.getFlinkFields(),
                                                                  executionOptions.getNebulaFields(),
                                                                  schema);
+            List<String> mergeFields = sparseUpsert ? executionOptions.getFlinkFields()
+                    : Collections.emptyList();
             return new NebulaTableBufferReducedExecutor(dataStructureConverter,
                                                         keyExtractor,
                                                         new NebulaNodeBatchExecutor(insertOptions,
                                                                                     schema),
                                                         new NebulaNodeBatchExecutor(deleteOptions,
-                                                                                    schema));
+                                                                                    schema),
+                                                        mergeFields);
         } catch (Exception e) {
             throw new RuntimeException(e);
         }

@@ -73,6 +73,42 @@ public class NebulaNodeBatchExecutorGetGqlTest {
         Assert.assertTrue(gql.contains("@`person`"));
     }
 
+    @Test
+    public void testSparseUpsertOmitsDifferentPropertiesForEachNode() {
+        Map<String, String> missingAge = new HashMap<>();
+        missingAge.put("id", "\"n2\"");
+        missingAge.put("name", "\"Bob\"");
+        missingAge.put("age", null);
+        Map<String, String> missingName = new HashMap<>();
+        missingName.put("id", "\"n3\"");
+        missingName.put("age", "40");
+        NebulaNode primaryKeyOnly = new NebulaNode(Collections.singletonMap("id", "\"n4\""));
+
+        SinkNodeOptions options = buildOptions(WriteModeEnum.INSERTREPLACE, null)
+                .toBuilder()
+                .withSparseUpsert(true)
+                .build();
+        TestableNebulaNodeBatchExecutor executor =
+                new TestableNebulaNodeBatchExecutor(options, buildSchema());
+        String gql = executor.buildGql(Arrays.asList(buildNode(), new NebulaNode(missingAge),
+                                                     new NebulaNode(missingName), primaryKeyOnly));
+
+        Assert.assertEquals(WriteModeEnum.INSERTUPDATE, options.getWriteMode());
+        Assert.assertEquals("USE `graph_test`\n"
+                            + "INSERT OR UPDATE (@`person`{`id`:\"n1\",`name`:\"tom\",`age`:10}),\n"
+                            + "(@`person`{`id`:\"n2\",`name`:\"Bob\"}),\n"
+                            + "(@`person`{`id`:\"n3\",`age`:40}),\n"
+                            + "(@`person`{`id`:\"n4\"})", gql);
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void testSparseUpsertRejectsCustomTemplate() {
+        buildOptions(WriteModeEnum.INSERTREPLACE, "{{TABLE}}")
+                .toBuilder()
+                .withSparseUpsert(true)
+                .build();
+    }
+
     private SinkNodeOptions buildOptions(WriteModeEnum writeMode, String gqlTemplate) {
         SinkNodeOptions.Builder builder = SinkNodeOptions.builder()
                 .withGraphName("graph_test")

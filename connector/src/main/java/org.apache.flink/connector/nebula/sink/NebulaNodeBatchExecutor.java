@@ -69,6 +69,10 @@ public class NebulaNodeBatchExecutor extends AbstractNebulaRetryableBatchExecuto
     @Override
     protected String getGql(List<NebulaNode> nodes) {
         NebulaNodes nebulaNodes = new NebulaNodes(schema, nodes);
+        if (executionOptions.isSparseUpsert()) {
+            return nebulaNodes.getSparseUpsertStatement(executionOptions.getGraphName(),
+                                                        executionOptions.getNebulaFields());
+        }
         if (executionOptions.hasCustomGqlTemplate()) {
             Map<String, String> values = new HashMap<>();
             values.put("TABLE",

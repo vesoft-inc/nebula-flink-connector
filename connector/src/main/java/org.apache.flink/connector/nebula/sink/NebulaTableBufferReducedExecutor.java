@@ -6,7 +6,9 @@
 
 package org.apache.flink.connector.nebula.sink;
 
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.Function;
@@ -23,16 +25,27 @@ public class NebulaTableBufferReducedExecutor implements NebulaBatchExecutor<Row
     private final Function<Row, Row> keyExtractor;
     private final NebulaBatchExecutor<Row> insertExecutor;
     private final NebulaBatchExecutor<Row> deleteExecutor;
+    private final List<String> mergeFields;
     private final Map<Row, Tuple2<Boolean, Row>> reduceBuffer = new HashMap<>();
 
     public NebulaTableBufferReducedExecutor(DataStructureConverter dataStructureConverter,
                                             Function<Row, Row> keyExtractor,
                                             NebulaBatchExecutor<Row> insertExecutor,
                                             NebulaBatchExecutor<Row> deleteExecutor) {
+        this(dataStructureConverter, keyExtractor, insertExecutor, deleteExecutor,
+             Collections.emptyList());
+    }
+
+    NebulaTableBufferReducedExecutor(DataStructureConverter dataStructureConverter,
+                                     Function<Row, Row> keyExtractor,
+                                     NebulaBatchExecutor<Row> insertExecutor,
+                                     NebulaBatchExecutor<Row> deleteExecutor,
+                                     List<String> mergeFields) {
         this.dataStructureConverter = dataStructureConverter;
         this.keyExtractor = keyExtractor;
         this.insertExecutor = insertExecutor;
         this.deleteExecutor = deleteExecutor;
+        this.mergeFields = mergeFields;
     }
 
     @Override
@@ -52,6 +65,17 @@ public class NebulaTableBufferReducedExecutor implements NebulaBatchExecutor<Row
         }
         Row row = (Row) dataStructureConverter.toExternal(record);
         Row key = keyExtractor.apply(row);
+        if (isUpsert && !mergeFields.isEmpty()) {
+            Tuple2<Boolean, Row> previous = reduceBuffer.get(key);
+            if (previous != null && previous.f0) {
+                Row merged = Row.withNames();
+                for (String field : mergeFields) {
+                    Object value = row.getField(field);
+                    merged.setField(field, value == null ? previous.f1.getField(field) : value);
+                }
+                row = merged;
+            }
+        }
         reduceBuffer.put(key, Tuple2.of(isUpsert, row));
     }
 

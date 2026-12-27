@@ -161,6 +161,12 @@ public class NebulaDynamicTableFactory implements DynamicTableSourceFactory,
             .noDefaultValue()
             .withDescription("custom ngql template, must include {{TABLE}} placeholder.");
 
+    public static final ConfigOption<Boolean> SPARSE_UPSERT = ConfigOptions
+            .key("sparse-upsert")
+            .booleanType()
+            .defaultValue(false)
+            .withDescription("Upsert nodes using the non-null properties in each row.");
+
     @Override
     public DynamicTableSink createDynamicTableSink(Context context) {
         final FactoryUtil.TableFactoryHelper helper =
@@ -218,6 +224,11 @@ public class NebulaDynamicTableFactory implements DynamicTableSourceFactory,
 
         String        labelName = config.get(LABEL_NAME);
         WriteModeEnum writeMode = config.get(WRITE_MODE);
+        boolean sparseUpsert = config.get(SPARSE_UPSERT);
+
+        if (sparseUpsert && !config.get(DATA_TYPE).isNode()) {
+            throw new IllegalArgumentException("sparse-upsert is only supported for nodes");
+        }
 
         if (config.get(DATA_TYPE).isNode()) {
             for (int i = 0; i < columns.size(); i++) {
@@ -230,7 +241,8 @@ public class NebulaDynamicTableFactory implements DynamicTableSourceFactory,
                             .withNodeType(labelName)
                             .withFlinkFields(fields)
                             .withNebulaFields(fields)
-                            .withWriteMode(writeMode);
+                              .withWriteMode(writeMode)
+                              .withSparseUpsert(sparseUpsert);
             config.getOptional(GQL_TEMPLATE).ifPresent(builder::withGqlTemplate);
             config.getOptional(BATCH_SIZE).ifPresent(builder::withBatchSize);
             config.getOptional(BATCH_INTERVAL_MS).ifPresent(builder::withIntervalMs);
@@ -341,6 +353,7 @@ public class NebulaDynamicTableFactory implements DynamicTableSourceFactory,
         set.add(WRITE_MODE);
         set.add(PK_COLUMNS);
         set.add(GQL_TEMPLATE);
+        set.add(SPARSE_UPSERT);
         return set;
     }
 }

@@ -9,6 +9,7 @@ package org.apache.flink.connector.nebula.utils;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.StringJoiner;
 
 public class NebulaNodes implements Serializable {
 
@@ -86,6 +87,30 @@ public class NebulaNodes implements Serializable {
                              insertModeString,
                              nodeSchema.getNodeTypeName(),
                              getProperties(nebulaFields));
+    }
+
+    public String getSparseUpsertStatement(String graphName, List<String> nebulaFields) {
+        if (nodes.isEmpty()) {
+            return null;
+        }
+        String nodePattern = "(@" + quoteIdentifier(nodeSchema.getNodeTypeName()) + "{";
+        StringJoiner patterns = new StringJoiner(",\n", "USE " + quoteIdentifier(graphName)
+                                                        + "\nINSERT OR UPDATE ", "");
+        for (NebulaNode node : nodes) {
+            StringJoiner properties = new StringJoiner(",", nodePattern, "})");
+            for (String field : nebulaFields) {
+                String value = node.getProperties().get(field);
+                if (value != null) {
+                    properties.add(quoteIdentifier(field) + ":" + value);
+                }
+            }
+            patterns.add(properties.toString());
+        }
+        return patterns.toString();
+    }
+
+    private static String quoteIdentifier(String name) {
+        return "`" + NebulaUtils.escape(name).replace("`", "\\u0060") + "`";
     }
 
     public String buildTableClause(List<String> flinkFields, List<String> nebulaFields) {

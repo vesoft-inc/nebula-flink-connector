@@ -36,6 +36,10 @@ public class NebulaDynamicTableSink implements DynamicTableSink {
 
     @Override
     public ChangelogMode getChangelogMode(ChangelogMode requestedMode) {
+        if (executionOptions instanceof SinkNodeOptions
+                && ((SinkNodeOptions) executionOptions).isSparseUpsert()) {
+            return ChangelogMode.insertOnly();
+        }
         ChangelogMode.Builder builder = ChangelogMode.newBuilder();
         for (RowKind kind : requestedMode.getContainedKinds()) {
             if (kind != RowKind.UPDATE_BEFORE) {

@@ -18,19 +18,24 @@ import org.apache.flink.connector.nebula.utils.WriteModeEnum;
 
 public class SinkNodeOptions extends ExecutionOptions {
 
-    private       Builder builder;
-    private final String  nodeType;
+    private final String nodeType;
+    private final boolean sparseUpsert;
 
     private SinkNodeOptions(Builder builder) {
         super(builder.graphName, builder.nebulaFields, builder.flinkFields,
-              builder.writeMode, builder.batchSize, builder.retryTimes, builder.intervalMs,
+              builder.sparseUpsert ? WriteModeEnum.INSERTUPDATE : builder.writeMode,
+              builder.batchSize, builder.retryTimes, builder.intervalMs,
               builder.errorWhenFailed, builder.gqlTemplate);
-        this.builder = builder;
         this.nodeType = builder.nodeType;
+        this.sparseUpsert = builder.sparseUpsert;
     }
 
     public String getNodeType() {
         return nodeType;
+    }
+
+    public boolean isSparseUpsert() {
+        return sparseUpsert;
     }
 
     public static Builder builder() {
@@ -38,7 +43,18 @@ public class SinkNodeOptions extends ExecutionOptions {
     }
 
     public Builder toBuilder() {
-        return builder;
+        return builder()
+                .withGraphName(getGraphName())
+                .withNodeType(nodeType)
+                .withNebulaFields(getNebulaFields())
+                .withFlinkFields(getFlinkFields())
+                .withWriteMode(getWriteMode())
+                .withBatchSize(getBatchSize())
+                .withRetryTimes(getRetryTimes())
+                .withIntervalMs(getIntervalMs())
+                .withErrorWhenFailed(throwErrorWhenFailed())
+                .withGqlTemplate(getGqlTemplate())
+                .withSparseUpsert(sparseUpsert);
     }
 
     public static final class Builder implements Serializable {
@@ -54,6 +70,7 @@ public class SinkNodeOptions extends ExecutionOptions {
         private int     retryTimes      = DEFAULT_RETRY_TIMES;
         private boolean errorWhenFailed = DEFAULT_ERROR_WHEN_FAILED;
         private String  gqlTemplate;
+        private boolean sparseUpsert;
 
         public Builder withGraphName(String graphName) {
             this.graphName = graphName;
@@ -105,10 +122,19 @@ public class SinkNodeOptions extends ExecutionOptions {
             return this;
         }
 
+        public Builder withSparseUpsert(boolean sparseUpsert) {
+            this.sparseUpsert = sparseUpsert;
+            return this;
+        }
+
         private void check() {
             if (nebulaFields.size() != flinkFields.size()) {
                 throw new IllegalArgumentException(
                         "nebulaFields and flinkFields has different elements number");
+            }
+            if (sparseUpsert && gqlTemplate != null && !gqlTemplate.trim().isEmpty()) {
+                throw new IllegalArgumentException(
+                        "sparse-upsert cannot be used with gql-template");
             }
         }
 
